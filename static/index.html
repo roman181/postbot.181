@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a1224">
+<title>PostBot</title>
+<style>
+:root{--bg:#0a1224;--bg2:#0d1730;--card:#111c36;--card2:#15223f;--line:#22304f;--tx:#f1f5f9;--mut:#8da0bd;--ac:#0a84d6;--ok:#22c55e;--okbg:#0f3b26;--er:#ef4444;--warn:#f59e0b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:radial-gradient(120% 60% at 50% 0,#0f1d3a 0,var(--bg) 60%);color:var(--tx);font-family:-apple-system,"Segoe UI",Roboto,system-ui,sans-serif;min-height:100%}
+body{padding-bottom:84px}.app{max-width:520px;margin:0 auto}
+header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:12px 16px;background:rgba(10,18,36,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ib{background:none;border:0;color:var(--tx);padding:4px;cursor:pointer;display:flex}
+.logo{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#2aabee,#1c7ed6);display:grid;place-items:center}
+.brand{font-weight:700;font-size:20px;flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid #1d6b3f;background:var(--okbg);color:#4ade80;border-radius:99px;padding:5px 11px;font-size:13px;font-weight:600}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--ok)}.pill.off{border-color:#7f1d1d;background:#3b1212;color:#fca5a5}.pill.off i{background:var(--er)}
+main{padding:18px 16px}h1{font-size:26px;margin:0 0 4px}.sub{color:var(--mut);font-size:14px;margin:0 0 18px}
+.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.card h3{margin:0 0 4px;font-size:19px}.card .hint{color:var(--mut);font-size:14px;margin:0 0 12px}
+label.l{display:block;font-size:15px;font-weight:600;margin:12px 0 6px}
+input[type=text],input[type=password],input[type=number],input[type=url],input[type=file],textarea,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0b1429;color:var(--tx);font-size:15px;font-family:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;border-radius:10px;padding:12px 14px;font-size:15px;font-weight:600;color:#fff;background:var(--ac);cursor:pointer}
+.btn.out{background:transparent;border-color:var(--line);color:var(--tx)}.btn.red{background:#3b1212;border-color:#7f1d1d;color:#fca5a5}
+.btn.grad{background:linear-gradient(90deg,#0a84d6,#22c55e);width:100%;padding:16px;font-size:18px;border-radius:12px}
+.btn.sm{padding:7px 11px;font-size:13px}.btn.full{width:100%}.btn:disabled{opacity:.45}
+.row{display:flex;gap:10px;align-items:center}.sp{justify-content:space-between}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stat{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;padding:14px}
+.stat .k{color:var(--mut);font-size:14px}.stat .v{font-size:30px;font-weight:700;margin-top:6px}.stat .s{font-size:12px;color:var(--mut)}
+.bar{height:5px;background:#1b2b4b;border-radius:9px;overflow:hidden;margin-top:8px}.bar b{display:block;height:100%;background:var(--ac)}
+.chip{display:inline-flex;font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px;border:1px solid}
+.chip.ok{color:#4ade80;border-color:#1d6b3f;background:var(--okbg)}.chip.er{color:#fca5a5;border-color:#7f1d1d;background:#3b1212}
+.chip.warn{color:#fbbf24;border-color:#78510b;background:#3a2a07}.chip.bl{color:#7dc4f5;border-color:#14507f;background:#0b2a45}
+.item{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.item:last-child{border:0}
+.thumb{width:46px;height:46px;border-radius:10px;background:linear-gradient(135deg,#1e3a8a,#7c3aed);display:grid;place-items:center;font-size:20px;flex:none;overflow:hidden}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.grow{flex:1;min-width:0}.t{font-weight:600;font-size:15px}.m{color:var(--mut);font-size:12.5px;margin-top:2px}
+.seg{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.seg button{background:#0b1429;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:6px 14px;font-size:13px;font-weight:600;cursor:pointer}
+.seg button.on{background:#0b2a45;color:#7dc4f5;border-color:#14507f}
+.sw{position:relative;width:50px;height:28px;flex:none}.sw input{display:none}
+.sw span{position:absolute;inset:0;background:#2a3a5c;border-radius:99px;transition:.2s}
+.sw span:before{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;background:#fff;border-radius:50%;transition:.2s}
+.sw input:checked+span{background:var(--ac)}.sw input:checked+span:before{transform:translateX(22px)}
+.chk{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:16px}.chk input{width:22px;height:22px;accent-color:var(--ac)}
+.chk .n{margin-left:auto;color:var(--mut);font-size:14px}
+input[type=range]{width:100%;accent-color:var(--ac);margin:10px 0}
+.step{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;width:max-content}
+.step button{background:#0f1a33;border:0;color:var(--tx);width:44px;font-size:20px;cursor:pointer}
+.step input{width:80px;text-align:center;border:0;border-radius:0;border-left:1px solid var(--line);border-right:1px solid var(--line);background:#0b1429;color:var(--tx);padding:12px;font-size:15px}
+.opt{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.opt button{background:#0f1a33;color:var(--mut);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:14px;cursor:pointer}
+.opt button.on{color:var(--tx);border-color:#3b5a8c;background:#162447}
+.summary{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px;background:var(--card)}
+.dz{border:2px dashed #2f4468;border-radius:14px;padding:22px;text-align:center;color:var(--mut);cursor:pointer}.dz b{color:var(--tx);display:block;margin-bottom:4px}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:12px 0}
+.day{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 0;text-align:center;font-size:12px;color:var(--mut);cursor:pointer}
+.day b{display:block;color:var(--tx);font-size:15px}.day.on{background:#0b2a45;border-color:#14507f}
+.tl{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.tl .tm{width:52px;color:var(--mut);font-size:13px}
+.empty{color:var(--mut);font-size:14px;padding:10px 0;text-align:center}
+.tg{background:#0b1429;border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px}
+.tg .img{border-radius:8px;overflow:hidden;margin-bottom:8px}.tg img{width:100%;display:block}
+.tg .bt{display:block;margin-top:6px;background:#0a84d6;border-radius:8px;text-align:center;padding:8px;font-size:14px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(13,23,48,.96);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav div{max-width:520px;margin:auto;display:flex}
+nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 2px 12px;color:var(--mut);font-size:12px;text-decoration:none}
+nav a.on{color:#2ea0f2}nav svg{width:24px;height:24px}
+#drawer{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55);display:none}#drawer.on{display:block}
+#drawer .p{width:75%;max-width:300px;height:100%;background:var(--bg2);border-right:1px solid var(--line);padding:20px}
+#drawer a{display:block;padding:14px 6px;color:var(--tx);text-decoration:none;font-size:17px;border-bottom:1px solid var(--line)}
+#toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:#1e293b;border:1px solid var(--line);padding:11px 18px;border-radius:12px;z-index:50;display:none;font-size:14px;max-width:90%}
+.ok-box{border:1px solid #1d6b3f;background:var(--okbg);color:#4ade80;border-radius:12px;padding:14px;margin-top:12px;font-size:16px}
+.er-box{border:1px solid #7f1d1d;background:#3b1212;color:#fca5a5;border-radius:12px;padding:14px;margin-top:12px;font-size:15px}
+.warn-box{border:1px solid #78510b;background:#3a2a07;color:#fbbf24;border-radius:12px;padding:12px;margin-top:12px;font-size:14px}
+.page{display:none}.page.on{display:block}.mini{width:76px!important}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <button class="ib" onclick="drawer(1)" aria-label="Menü"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M21.5 3.3 2.7 10.6c-.9.4-.9 1.2-.2 1.4l4.8 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.9-.4l2.2-2.2 4.6 3.4c.8.5 1.4.2 1.6-.8L22.9 4.6c.3-1.2-.4-1.7-1.4-1.3zM8.4 13.1l9.8-6.2c.5-.3.9-.1.5.2l-8 7.3-.3 3.4z"/></svg></div>
+  <div class="brand">PostBot</div>
+  <span id="bot" class="pill off"><i></i><span>Bot Aus</span></span>
+</header>
+<main>
+
+<section class="page on" id="p-dash">
+  <h1>Dashboard</h1><p class="sub" id="d_sub">Übersicht deiner Posts und Kanäle</p>
+  <div class="row" style="margin:14px 0">
+    <button class="btn full" style="background:#0e4a7c" onclick="setAuto(1)">▶ Start</button>
+    <button class="btn full red" onclick="setAuto(0)">■ Stop</button>
+    <button class="btn full" onclick="go('new')">＋ Neuer Post</button>
+  </div>
+  <div class="g2" style="margin-bottom:14px" id="stats"></div>
+  <h3 style="margin:18px 0 10px">Letzte &amp; anstehende Posts</h3>
+  <div class="seg" id="dseg"><button class="on" data-f="all">Alle</button><button data-f="ok">Gesendet</button><button data-f="er">Fehler</button></div>
+  <div class="card" style="padding:4px 16px" id="dlist"></div>
+  <h3 style="margin:18px 0 10px">Nächste Sendungen</h3>
+  <div class="card" style="padding:4px 16px" id="dnext"></div>
+</section>
+
+<section class="page" id="p-new">
+  <h1 id="n_head">Neuer Post erstellen</h1><p class="sub">Posts / Neuer Post</p>
+  <div class="card"><h3>1. Titel</h3><input type="text" id="n_title" placeholder="Titel deines Beitrags"></div>
+  <div class="card"><h3>2. Medien</h3><p class="hint">Bild vom Handy hochladen oder Bild-URL (optional)</p>
+    <input type="file" id="n_file" accept="image/*" onchange="uploadImg(this)">
+    <label class="l">oder Bild-URL</label><input type="url" id="n_media" placeholder="https://…/bild.jpg" oninput="prev()">
+    <div class="m" id="n_up"></div></div>
+  <div class="card"><h3>3. Text &amp; Formatierung</h3>
+    <textarea id="n_text" rows="7" placeholder="Dein Beitrag …" oninput="prev()"></textarea>
+    <div class="m" id="n_cnt" style="text-align:right;margin-top:4px">0 / 4096 Zeichen</div>
+    <div id="n_warn"></div></div>
+  <div class="card"><h3>4. Inline-Button</h3>
+    <label class="l">Button-Text</label><input type="text" id="n_bt" placeholder="Button-Text" oninput="prev()">
+    <label class="l">Button-URL</label><input type="url" id="n_bu" placeholder="https://…"></div>
+  <div class="card"><h3>Vorschau (Telegram-Ansicht)</h3><div class="tg" id="n_prev"></div></div>
+  <button class="btn grad" id="n_save" onclick="savePost()">Post speichern</button>
+  <button class="btn out full" id="n_cancel" style="margin-top:10px;display:none" onclick="resetPost()">Bearbeiten abbrechen</button>
+  <h3 style="margin:18px 0 10px">Gespeicherte Posts</h3>
+  <div class="card" style="padding:4px 16px" id="plist"></div>
+</section>
+
+<section class="page" id="p-chan">
+  <h1>Kanäle &amp; Gruppen</h1><p class="sub" id="c_sub">Kanäle verwalten</p>
+  <div class="card"><h3>Neuen Kanal / Gruppe hinzufügen</h3>
+    <p class="hint">@Name oder numerische Chat-ID (z. B. -1001234567890 für private Gruppen)</p>
+    <input type="text" id="c_add" placeholder="@kanalname oder -100…">
+    <div class="row" style="margin-top:10px">
+      <select id="c_mode"><option value="auto">Auto (Bot postet)</option><option value="manuell">Manuell (Heute-Liste)</option></select>
+    </div>
+    <button class="btn full" style="margin-top:10px" onclick="addCh()">＋ Hinzufügen &amp; prüfen</button></div>
+  <div class="seg" id="cseg"><button class="on" data-f="all">Alle</button><button data-f="bereit">Bereit</button><button data-f="manuell">Manuell</button><button data-f="fehler">Fehler</button></div>
+  <div id="clist"></div>
+</section>
+
+<section class="page" id="p-posts">
+  <h1>Post Dashboard</h1><p class="sub">Beiträge auswählen, Kanäle festlegen &amp; Posting starten</p>
+  <div class="card"><h3>1. Post wählen</h3><p class="hint">Wähle den Beitrag aus, der gesendet werden soll:</p>
+    <div class="item" style="border:1px solid var(--line);border-radius:12px;padding:12px;background:#0f1a33">
+      <div class="thumb" id="r_th">📝</div><div class="grow"><div class="t" id="r_pt">–</div><span class="chip ok" id="r_chip">● Bereit</span></div></div>
+    <select id="r_post" style="margin-top:10px" onchange="runSum();thumb()"></select></div>
+  <div class="card"><div class="row sp"><h3>2. Kanal zum Post wählen</h3><button class="btn out sm" onclick="allCh()">☑ Alle Kanäle wählen</button></div>
+    <p class="hint">Nur Kanäle mit geprüftem Bot-Post-Recht. Tageslimit/Cooldown wird vor jedem Senden geprüft.</p><div id="r_chs"></div></div>
+  <div class="card"><h3>3. Anzahl der Posts wählen</h3><p class="hint">Wie oft soll dieser Post gesendet werden?</p>
+    <div class="row"><div class="step"><button onclick="stepN(-1)">−</button><input type="number" id="r_cnt" min="1" max="20" value="5" oninput="syncN(this.value)"><button onclick="stepN(1)">+</button></div><span id="r_cl">5 Posts (Max. 20)</span></div>
+    <input type="range" id="r_rng" min="1" max="20" value="5" oninput="syncN(this.value)">
+    <div class="m" id="r_cm">Beitrag wird insgesamt 5 Mal wiederholt.</div></div>
+  <div class="card"><h3>4. Intervall</h3><p class="hint">Sende-Intervall festlegen:</p>
+    <div class="row">1 Post je <div class="step"><button onclick="stepI(-5)">−</button><input type="number" id="r_int" min="1" max="1440" value="20" oninput="runSum();optI()"><button onclick="stepI(5)">+</button></div> min</div>
+    <div class="opt" id="r_opt"><button data-i="10">10 min</button><button data-i="20" class="on">20 min (Aktiv)</button><button data-i="30">30 min</button></div></div>
+  <div class="summary"><span style="color:#2ea0f2">▮▮</span><span id="r_sum"></span></div>
+  <button class="btn grad" onclick="startRun()">▷ Posting starten</button>
+</section>
+
+<section class="page" id="p-plan">
+  <h1>Sendeplan &amp; Kalender</h1><p class="sub" id="pl_sub">Wochenansicht</p>
+  <div class="g2" style="grid-template-columns:repeat(4,1fr);gap:8px" id="pl_stats"></div>
+  <div class="days" id="pl_days"></div>
+  <div class="card" style="padding:4px 16px"><h3 style="padding-top:12px" id="pl_dt"></h3><div id="pl_tl"></div></div>
+  <h3 style="margin:18px 0 10px">Alle Sendepläne</h3>
+  <div class="card" style="padding:4px 16px" id="pl_all"></div>
+</section>
+
+<section class="page" id="p-test">
+  <h1>Kanal- &amp; Gruppen-Tester</h1><p class="sub">Datei-Import &amp; Analyse</p>
+  <div class="card"><h3>1. Datei importieren &amp; Test starten</h3>
+    <div class="dz" onclick="document.getElementById('t_file').click()"><b>Datei hochladen (.txt, .json)</b>Ein Kanal pro Zeile oder JSON-Liste</div>
+    <input type="file" id="t_file" accept=".txt,.json" style="display:none" onchange="readFile(this)">
+    <label class="l">oder Liste einfügen</label><textarea id="t_list" rows="5" placeholder="@kanal_eins&#10;@kanal_zwei&#10;-1001234567890"></textarea>
+    <button class="btn full" style="margin-top:12px" onclick="runTest()">▶ Kanal-Tester starten</button>
+    <div class="m" id="t_prog" style="margin-top:10px"></div><div class="bar"><b id="t_bar" style="width:0"></b></div></div>
+  <div class="card"><h3>2. Testergebnisse</h3>
+    <div class="seg" id="tseg"><button class="on" data-f="all">Alle</button><button data-f="bereit">Bereit</button><button data-f="manuell">Manuell</button><button data-f="fehler">Fehler</button></div>
+    <div id="t_res"><div class="empty">Noch keine Ergebnisse.</div></div></div>
+</section>
+
+<section class="page" id="p-today">
+  <h1>Heute</h1><p class="sub">Manuelle Tagesliste für Gruppen ohne Bot-Post-Recht</p>
+  <div class="card"><h3>Post für heute</h3>
+    <select id="td_post" onchange="loadToday()"></select>
+    <div class="tg" id="td_prev"></div>
+    <div class="m" id="td_prog" style="margin-top:10px"></div><div class="bar"><b id="td_bar" style="width:0"></b></div></div>
+  <div id="td_list"></div>
+</section>
+
+<section class="page" id="p-set">
+  <h1>Einstellungen</h1><p class="sub">Bot-Konfiguration &amp; API-Zugang</p>
+  <div class="card"><h3>1. Telegram Bot-Token (API Key) eintragen</h3>
+    <p class="hint">Trage hier das API-Token deines Telegram-Bots ein, das du von @BotFather erhalten hast. Erst testen, dann speichern.</p>
+    <label class="l" style="margin-top:0">Bot-Token (von @BotFather)</label>
+    <div style="position:relative"><input type="password" id="s_tok" placeholder="1234567890:ABCdef…" autocomplete="off" oninput="tokChanged()"><button class="ib" style="position:absolute;right:10px;top:12px;color:var(--mut)" onclick="eye()">👁</button></div>
+    <div class="row" style="margin-top:12px"><button class="btn out full" onclick="testTok()">⚡ Verbindung testen</button><button class="btn full" id="s_save_tok" disabled onclick="saveTok()">💾 Token speichern</button></div>
+    <div id="s_msg"></div>
+    <div class="m" style="margin-top:12px">🔒 Dein Bot-Token wird verschlüsselt gespeichert und niemals öffentlich geteilt.</div></div>
+  <div class="card"><h3>2. Allgemeine Bot-Einstellungen</h3>
+    <div class="item"><div class="grow"><div class="t">Auto-Posting aktiv</div><div class="m">Ermöglicht geplante Beiträge automatisch zu senden</div></div><label class="sw"><input type="checkbox" id="s_auto"><span></span></label></div>
+    <div class="item"><div class="grow"><div class="t">Rate-Limit-Schutz</div><div class="m">Pause zwischen Sends; Telegram-Wartezeiten (retry_after) werden abgewartet</div></div><label class="sw"><input type="checkbox" id="s_rate"><span></span></label></div>
+    <div class="item"><div class="grow"><div class="t">Fehler-Benachrichtigungen per Telegram</div><div class="m">Sendet Admin-Meldungen bei fehlgeschlagenen Posts</div></div><label class="sw"><input type="checkbox" id="s_err"><span></span></label></div>
+    <label class="l">Admin-Chat-ID</label><input type="text" id="s_chat" placeholder="z. B. 123456789"></div>
+  <button class="btn full" style="padding:16px" onclick="saveSet()">✓ Alle Änderungen speichern</button>
+  <a href="/logout" class="btn out full" style="margin-top:12px;text-decoration:none">Abmelden</a>
+  <div class="m" id="s_ver" style="text-align:center;margin-top:12px"></div>
+</section>
+</main>
+</div>
+
+<div id="drawer" onclick="drawer(0)"><div class="p" onclick="event.stopPropagation()">
+  <div class="brand" style="margin-bottom:12px">PostBot</div>
+  <a href="#" onclick="go('dash');return false">Dashboard</a>
+  <a href="#" onclick="go('new');return false">Neuer Post</a>
+  <a href="#" onclick="go('chan');return false">Kanäle &amp; Gruppen</a>
+  <a href="#" onclick="go('posts');return false">Post Dashboard</a>
+  <a href="#" onclick="go('plan');return false">Sendeplan &amp; Kalender</a>
+  <a href="#" onclick="go('test');return false">Kanal-Tester</a>
+  <a href="#" onclick="go('today');return false">Heute (manuell)</a>
+  <a href="#" onclick="go('set');return false">Einstellungen</a>
+  <a href="/logout">Abmelden</a></div></div>
+<nav><div id="nav"></div></nav>
+<div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const IC={dash:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',chan:'<path d="M3 11v2l12 5V6zM15 8a4 4 0 010 8M6 15l1 5h3l-1-4"/>',posts:'<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',today:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 13l2 2 4-4"/>',set:'<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2-1.2L14.2 3h-4l-.4 2.6a7 7 0 00-2 1.2l-2.3-.9-2 3.4 2 1.5a7 7 0 000 2.4l-2 1.5 2 3.4 2.3-.9a7 7 0 002 1.2l.4 2.6h4l.4-2.6a7 7 0 002-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/>'};
+const NAV=[["dash","Dashboard"],["chan","Kanäle"],["posts","Posts"],["today","Heute"],["set","Einstellungen"]];
+$("nav").innerHTML=NAV.map(n=>`<a href="#" data-p="${n[0]}" onclick="go('${n[0]}');return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[n[0]]}</svg>${n[1]}</a>`).join("");
+function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",2800)}
+async function api(u,m="GET",b){const r=await fetch(u,{method:m,headers:{"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});
+  if(r.status==401){location="/login";throw new Error("Login")}
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const d=j.detail;throw new Error(Array.isArray(d)?d.map(x=>x.msg).join("; "):(d||j.error||r.statusText))}
+  return j}
+function drawer(o){$("drawer").classList.toggle("on",!!o)}
+let cur="dash";
+function go(p){cur=p;drawer(0);document.querySelectorAll(".page").forEach(s=>s.classList.toggle("on",s.id=="p-"+p));
+  document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on",a.dataset.p==p));window.scrollTo(0,0);
+  ({dash:loadDash,new:loadNew,chan:loadChan,posts:loadRun,plan:loadPlan,today:loadToday,set:loadSet}[p]||(()=>{}))()}
+function seg(id,fn){document.querySelectorAll("#"+id+" button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#"+id+" button").forEach(x=>x.classList.remove("on"));b.classList.add("on");fn(b.dataset.f)})}
+const fmtT=s=>s?String(s).slice(11,16):"–";
+const dayKey=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const mediaUrl=m=>!m?"":(m.startsWith("http")?m:"/media/"+m.split("/").pop());
+
+/* Dashboard */
+let D=null,dfil="all";
+async function loadDash(){
+  const d=await api("/api/dashboard");D=d;
+  const on=d.bot_active;$("bot").className="pill"+(on?"":" off");$("bot").lastChild.textContent=on?"Bot Aktiv":"Bot Aus";
+  $("d_sub").textContent=d.bot_username?("Verbunden als @"+d.bot_username):"Noch kein Bot-Token gespeichert";
+  const st=d.stats;let nxt="–";
+  if(st.next_run){const df=Math.max(0,(new Date(st.next_run.replace(" ","T"))-new Date())/1000);
+    nxt=String(Math.floor(df/60)).padStart(2,"0")+":"+String(Math.floor(df%60)).padStart(2,"0")}
+  $("stats").innerHTML=[["✈ Posts gesendet",st.sent_ok,st.sent_err+" Fehler"],["◔ Queue",st.queue,"Wiederholungen offen"],
+    ["⏱ Intervall",st.interval_min?st.interval_min+" min":"–",st.active_schedules+" aktive Pläne"],["⌛ Nächster Post",nxt,st.next_run||"kein Plan"]]
+   .map(x=>`<div class="stat"><div class="k">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join("");
+  drawDash();
+  $("dnext").innerHTML=d.next_schedules.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(x.post_title)}</div><div class="m">${esc(x.channels||"")} · ${x.sent}/${x.repeat_count} · alle ${x.interval_min} min</div></div><div class="m">${fmtT(x.next_run)} Uhr</div></div>`).join("")||'<div class="empty">Keine aktiven Sendepläne.</div>'}
+function drawDash(){if(!D)return;const L=D.recent_logs.filter(l=>dfil=="all"||(dfil=="ok")==!!l.ok);
+  $("dlist").innerHTML=L.map(l=>`<div class="item"><div class="thumb">${l.ok?"✅":"⚠️"}</div><div class="grow"><div class="t">${esc(l.post)}</div><div class="m">${esc(l.channel)} · ${esc(l.ts)}${l.message_id?" · Nr. "+l.message_id:""} ${esc(l.message||"")}</div></div><span class="chip ${l.ok?"ok":"er"}">${l.ok?"Gesendet":"Fehler"}</span></div>`).join("")||'<div class="empty">Noch keine Aktivität.</div>'}
+seg("dseg",f=>{dfil=f;drawDash()});
+async function setAuto(v){try{const s=await api("/api/settings");await api("/api/settings","PUT",{auto_posting:!!v,rate_limit:s.rate_limit,notify_errors:s.notify_errors,admin_chat_id:s.admin_chat_id});toast(v?"Auto-Posting an":"Auto-Posting aus");loadDash()}catch(e){toast(e.message)}}
+
+/* Neuer Post / Bearbeiten */
+let editId=null,PL=[];
+async function loadNew(){PL=await api("/api/posts");prev();drawPosts()}
+function prev(){const t=$("n_text").value,m=$("n_media").value,b=$("n_bt").value;
+  $("n_cnt").textContent=t.length+" / 4096 Zeichen";
+  $("n_warn").innerHTML=(m&&t.length>1024)?'<div class="warn-box">⚠ Mit Bild sind max. 1024 Zeichen Bildunterschrift möglich – der Text wird beim Senden abgeschnitten.</div>':"";
+  $("n_prev").innerHTML=(m?`<div class="img"><img src="${esc(mediaUrl(m))}" onerror="this.style.display='none'"></div>`:"")
+    +`<div style="white-space:pre-wrap">${esc(t)||'<span class="m">Vorschau erscheint hier …</span>'}</div>`+(b?`<span class="bt">${esc(b)}</span>`:"")}
+async function uploadImg(inp){const f=inp.files[0];if(!f)return;const fd=new FormData();fd.append("file",f);
+  try{const r=await fetch("/api/posts/upload",{method:"POST",body:fd});const j=await r.json();
+    if(!r.ok)throw new Error(j.detail||"Upload fehlgeschlagen");
+    $("n_media").value=j.media_path;$("n_up").textContent="Bild hochgeladen ✓";prev()}catch(e){toast(e.message)}}
+async function savePost(){try{const bt=$("n_bt").value.trim(),bu=$("n_bu").value.trim();
+  if((bt&&!bu)||(!bt&&bu))throw new Error("Button braucht Text UND URL");
+  const body={title:$("n_title").value,text:$("n_text").value,media_path:$("n_media").value||null,buttons:bt?[{text:bt,url:bu}]:[]};
+  const r=editId?await api("/api/posts/"+editId,"PUT",body):await api("/api/posts","POST",body);
+  toast(r.caption_warning?"Gespeichert – Achtung: Bildunterschrift über 1024 Zeichen":"Post gespeichert");
+  resetPost();loadNew()}catch(e){toast(e.message)}}
+function resetPost(){editId=null;$("n_head").textContent="Neuer Post erstellen";$("n_save").textContent="Post speichern";
+  $("n_cancel").style.display="none";["n_title","n_text","n_media","n_bt","n_bu"].forEach(i=>$(i).value="");$("n_up").textContent="";prev()}
+function editPost(id){const p=PL.find(x=>x.id==id);if(!p)return;editId=id;
+  $("n_head").textContent="Post bearbeiten";$("n_save").textContent="Änderungen speichern";$("n_cancel").style.display="block";
+  $("n_title").value=p.title;$("n_text").value=p.text;$("n_media").value=p.media_path||"";
+  const b=JSON.parse(p.buttons_json||"[]")[0];$("n_bt").value=b?b.text:"";$("n_bu").value=b?b.url:"";prev();window.scrollTo(0,0)}
+function drawPosts(){$("plist").innerHTML=PL.map(p=>`<div class="item"><div class="thumb">${p.media_path?`<img src="${esc(mediaUrl(p.media_path))}">`:"📝"}</div>
+  <div class="grow"><div class="t">${esc(p.title)}</div><div class="m">${esc(p.text.slice(0,70))}</div></div>
+  <button class="btn out sm" onclick="editPost(${p.id})">Bearbeiten</button>
+  <button class="btn red sm" onclick="delPost(${p.id})">✕</button></div>`).join("")||'<div class="empty">Noch keine Posts.</div>'}
+async function delPost(id){if(confirm("Post löschen?")){await api("/api/posts/"+id,"DELETE");loadNew()}}
+
+/* Kanäle */
+let CH=[],cfil="all";
+async function loadChan(){CH=await api("/api/channels");drawChan()}
+function statusChip(c){return c.status=="bereit"?'<span class="chip ok">● Bereit (Auto)</span>'
+  :c.status=="manuell"?'<span class="chip warn">Manuell (Heute)</span>':'<span class="chip er">Fehler</span>'}
+function drawChan(){const L=CH.filter(c=>cfil=="all"||c.status==cfil);
+  $("c_sub").textContent="Kanäle verwalten · "+CH.length+" eingetragen";
+  $("clist").innerHTML=L.map(c=>`<div class="card">
+   <div class="item" style="border:0;padding:0"><div class="thumb">${c.type=="channel"?"📢":"👥"}</div>
+   <div class="grow"><div class="t">${esc(c.title||c.handle)}</div>
+   <div class="m">${esc(c.handle)} · ${(c.subscribers||0).toLocaleString("de-DE")} ${c.type=="channel"?"Abonnenten":"Mitglieder"} · heute ${c.mode=="manuell"?c.manual_done_today:c.sent_today}/${c.daily_limit||"∞"}</div>
+   ${statusChip(c)} ${c.locked?`<span class="chip warn">${esc(c.lock_reason)}</span>`:""}
+   ${c.last_error?`<div class="m">${esc(c.last_error)}</div>`:""}</div>
+   <label class="sw" title="Aktiv"><input type="checkbox" ${c.active?"checked":""} onchange="patchCh(${c.id},{active:this.checked})"><span></span></label></div>
+   <div class="row" style="margin-top:10px;flex-wrap:wrap">
+     <select id="cm_${c.id}" style="width:auto"><option value="auto" ${c.mode=="auto"?"selected":""}>Auto</option><option value="manuell" ${c.mode=="manuell"?"selected":""}>Manuell</option></select>
+     <label class="m">Tageslimit <input class="mini" type="number" id="cl_${c.id}" min="0" max="100" value="${c.daily_limit}"></label>
+     <label class="m">Cooldown Std. <input class="mini" type="number" id="cc_${c.id}" min="0" step="0.5" value="${c.cooldown_hours}"></label>
+   </div>
+   <input type="text" id="cn_${c.id}" placeholder="Regel-Notiz (optional)" value="${esc(c.note||"")}" style="margin-top:10px">
+   <div class="row" style="margin-top:10px">
+     <button class="btn sm" onclick="saveCh(${c.id})">Speichern</button>
+     <button class="btn out sm" onclick="tstCh(${c.id})">↻ Testen</button>
+     <button class="btn red sm" onclick="delCh(${c.id})">Entfernen</button></div></div>`).join("")
+   ||'<div class="card"><div class="empty">Keine Kanäle. Oben hinzufügen oder im Tester importieren.</div></div>'}
+seg("cseg",f=>{cfil=f;drawChan()});
+async function addCh(){const h=$("c_add").value.trim();if(!h)return toast("Kanal eingeben");
+  try{const r=await api("/api/channels","POST",{handle:h,mode:$("c_mode").value});$("c_add").value="";
+    toast(r.status=="bereit"?"Kanal bereit (Auto)":r.status=="manuell"?"Als manuell eingetragen":"Fehler: "+(r.reason||r.error||""));loadChan()}catch(e){toast(e.message)}}
+async function patchCh(id,body){try{await api("/api/channels/"+id,"PATCH",body);loadChan()}catch(e){toast(e.message);loadChan()}}
+async function saveCh(id){patchCh(id,{mode:$("cm_"+id).value,daily_limit:+$("cl_"+id).value,cooldown_hours:+$("cc_"+id).value,note:$("cn_"+id).value})}
+async function tstCh(id){try{const r=await api(`/api/channels/${id}/test`,"POST");
+  toast(r.status=="bereit"?"Bereit: Bot darf posten":(r.reason||r.error||"Nicht bereit"))}catch(e){toast(e.message)}loadChan()}
+async function delCh(id){if(confirm("Kanal entfernen?")){await api("/api/channels/"+id,"DELETE");loadChan()}}
+
+/* Post Dashboard */
+let RC=[];
+async function loadRun(){[PL,RC]=await Promise.all([api("/api/posts"),api("/api/channels")]);
+  RC=RC.filter(c=>c.mode=="auto"&&c.can_post&&c.active);
+  $("r_post").innerHTML=PL.map(p=>`<option value="${p.id}">${esc(p.title)}</option>`).join("")||'<option value="">Keine Posts – erst anlegen</option>';
+  $("r_chs").innerHTML=RC.map(c=>`<label class="chk"><input type="checkbox" class="rc" value="${c.id}" checked onchange="runSum()"> ${c.type=="channel"?"📢":"💬"} ${esc(c.handle)}<span class="n">${(c.subscribers||0).toLocaleString("de-DE")} ${c.type=="channel"?"Abonnenten":"Mitglieder"}${c.locked?" · gesperrt":""}</span></label>`).join("")
+   ||'<div class="empty">Keine geprüften Auto-Kanäle. Nutze den Tester oder die Heute-Liste.</div>';
+  thumb();syncN($("r_cnt").value);optI()}
+function thumb(){const p=PL.find(x=>x.id==$("r_post").value);$("r_pt").textContent=p?p.title:"–";
+  $("r_th").innerHTML=p&&p.media_path?`<img src="${esc(mediaUrl(p.media_path))}">`:"📝";
+  $("r_chip").textContent=p?"● Bereit":"○ Kein Post";$("r_chip").className="chip "+(p?"ok":"warn")}
+function allCh(){document.querySelectorAll(".rc").forEach(c=>c.checked=true);runSum()}
+function syncN(v){v=Math.max(1,Math.min(20,+v||1));$("r_cnt").value=v;$("r_rng").value=v;
+  $("r_cl").textContent=v+" Posts (Max. 20)";$("r_cm").textContent="Beitrag wird insgesamt "+v+" Mal wiederholt.";runSum()}
+function stepN(d){syncN(+$("r_cnt").value+d)}
+function stepI(d){$("r_int").value=Math.max(1,Math.min(1440,+$("r_int").value+d));optI();runSum()}
+function optI(){document.querySelectorAll("#r_opt button").forEach(b=>{const on=b.dataset.i==$("r_int").value;
+  b.classList.toggle("on",on);b.textContent=b.dataset.i+" min"+(on?" (Aktiv)":"")})}
+document.querySelectorAll("#r_opt button").forEach(b=>b.onclick=()=>{$("r_int").value=b.dataset.i;optI();runSum()});
+function runSum(){const n=document.querySelectorAll(".rc:checked").length;
+  $("r_sum").textContent=n+" Kanäle · "+$("r_cnt").value+" Wiederholungen · Alle "+$("r_int").value+" min"}
+async function startRun(){try{const ids=[...document.querySelectorAll(".rc:checked")].map(e=>+e.value);
+  if(!$("r_post").value)throw new Error("Bitte zuerst einen Post anlegen");
+  if(!ids.length)throw new Error("Keinen Kanal gewählt");
+  await api("/api/schedules","POST",{post_id:+$("r_post").value,channel_ids:ids,repeat_count:+$("r_cnt").value,interval_min:+$("r_int").value});
+  toast("Posting gestartet");go("plan")}catch(e){toast(e.message)}}
+
+/* Sendeplan */
+let selDay=new Date();
+async function loadPlan(){const s=await api("/api/schedules");const act=s.filter(x=>x.status=="aktiv");
+  const mon=new Date(selDay);mon.setDate(mon.getDate()-((mon.getDay()+6)%7));
+  const names=["Mo","Di","Mi","Do","Fr","Sa","So"];let h="";
+  for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);
+    h+=`<div class="day ${dayKey(d)==dayKey(selDay)?"on":""}" onclick="pickDay('${dayKey(d)}')">${names[i]}<b>${d.getDate()}</b></div>`}
+  $("pl_days").innerHTML=h;
+  $("pl_sub").textContent="Wochenansicht · "+selDay.toLocaleDateString("de-DE",{month:"long",year:"numeric"});
+  const today=dayKey(new Date()),tl=act.filter(x=>x.next_run&&x.next_run.slice(0,10)==dayKey(selDay));
+  const conflicts=act.filter(x=>x.next_run&&x.next_run<today).length;
+  $("pl_stats").innerHTML=[["Geplant",s.length],["Queue",act.reduce((a,x)=>a+Math.max(0,x.repeat_count-x.sent),0)],
+    ["Heute",act.filter(x=>x.next_run&&x.next_run.slice(0,10)==today).length],["Konflikte",conflicts]]
+   .map(x=>`<div class="stat" style="padding:10px"><div class="k" style="font-size:12px">${x[0]}</div><div class="v" style="font-size:22px">${x[1]}</div></div>`).join("");
+  $("pl_dt").textContent=selDay.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"});
+  $("pl_tl").innerHTML=tl.map(x=>`<div class="tl"><div class="tm">${fmtT(x.next_run)}</div><div class="grow"><div class="t">${esc(x.post_title)}</div><div class="m">${esc(x.channels||"")}</div></div><span class="chip bl">${x.sent}/${x.repeat_count}</span></div>`).join("")||'<div class="empty">Keine Sendungen an diesem Tag.</div>';
+  $("pl_all").innerHTML=s.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(x.post_title)} <span class="chip ${x.status=="aktiv"?"ok":x.status=="fertig"?"bl":"warn"}">${x.status}</span></div>
+   <div class="m">${esc(x.channels||"")} · ${x.sent}/${x.repeat_count} alle ${x.interval_min} min · nächster: ${x.next_run||"–"}</div></div>
+   ${x.status=="aktiv"?`<button class="btn out sm" onclick="act(${x.id},'pause')">Pause</button>`:x.status=="pausiert"?`<button class="btn out sm" onclick="act(${x.id},'resume')">Weiter</button>`:""}
+   <button class="btn red sm" onclick="delS(${x.id})">✕</button></div>`).join("")||'<div class="empty">Noch keine Sendepläne.</div>'}
+function pickDay(k){selDay=new Date(k+"T12:00:00");loadPlan()}
+async function act(i,a){try{const r=await api(`/api/schedules/${i}?action=${a}`,"PATCH");
+  toast(a=="resume"?"Weiter ab "+r.next_run+" (nicht sofort)":"Pausiert")}catch(e){toast(e.message)}loadPlan()}
+async function delS(i){if(confirm("Sendeplan löschen?")){await api("/api/schedules/"+i,"DELETE");loadPlan()}}
+
+/* Tester */
+let TR=[],tf="all";
+function readFile(i){const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{let t=r.result;
+  try{const j=JSON.parse(t);const a=Array.isArray(j)?j:(j.channels||[]);
+    t=a.map(x=>typeof x=="string"?x:(x.handle||x.username||x.id||"")).filter(Boolean).join("\n")}catch(e){}
+  $("t_list").value=t;toast(f.name+" geladen")};r.readAsText(f)}
+async function runTest(){const L=$("t_list").value.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean);
+  if(!L.length)return toast("Keine Kanäle");TR=[];
+  for(let i=0;i<L.length;i++){$("t_prog").textContent=`Fortschritt: ${Math.round(i/L.length*100)}% (${i} von ${L.length} Kanälen)`;
+    $("t_bar").style.width=(i/L.length*100)+"%";
+    try{const r=await api("/api/channels/import","POST",{handles:[L[i]]});TR.push(r.results[0])}
+    catch(e){TR.push({handle:L[i],ok:false,status:"fehler",error:e.message,reason:e.message})}
+    drawTest()}
+  $("t_prog").textContent=`Fortschritt: 100% (${L.length} von ${L.length} Kanälen)`;$("t_bar").style.width="100%"}
+function drawTest(){const L=TR.filter(x=>tf=="all"||x.status==tf);
+  $("t_res").innerHTML=L.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(x.handle)}</div>
+   <div class="m">${x.title?esc(x.title)+" · ":""}${x.subscribers!=null?Number(x.subscribers).toLocaleString("de-DE")+" Abos/Mitglieder":""}${x.reason?" · "+esc(x.reason):""}${x.error&&x.error!=x.reason?" · "+esc(x.error):""}</div></div>
+   <span class="chip ${x.status=="bereit"?"ok":x.status=="manuell"?"warn":"er"}">${x.status=="bereit"?"Bereit":x.status=="manuell"?"Manuell":"Fehler"}</span></div>`).join("")
+   ||'<div class="empty">Keine Ergebnisse.</div>'}
+seg("tseg",f=>{tf=f;drawTest()});
+
+/* Heute */
+let TD=null;
+async function loadToday(){const sel=$("td_post").value;
+  TD=await api("/api/today"+(sel?"?post_id="+sel:""));
+  const posts=await api("/api/posts");
+  $("td_post").innerHTML=posts.map(p=>`<option value="${p.id}" ${TD.post&&p.id==TD.post.id?"selected":""}>${esc(p.title)}</option>`).join("")||'<option value="">Kein Post – erst anlegen</option>';
+  const p=TD.post;
+  $("td_prev").innerHTML=p?((p.media_path?`<div class="img"><img src="${esc(mediaUrl(p.media_path))}"></div>`:"")
+    +`<div style="white-space:pre-wrap">${esc(p.text)}</div>`):'<span class="m">Kein Post vorhanden.</span>';
+  $("td_prog").textContent=TD.total?`Fortschritt: ${TD.done} von ${TD.total} erledigt/gesperrt`:"Keine manuellen Kanäle eingetragen.";
+  $("td_bar").style.width=(TD.total?TD.done/TD.total*100:0)+"%";
+  $("td_list").innerHTML=TD.items.map(c=>`<div class="card"><div class="item" style="border:0;padding:0">
+    <div class="thumb">${c.type=="channel"?"📢":"👥"}</div>
+    <div class="grow"><div class="t">${esc(c.title||c.handle)}</div>
+    <div class="m">${esc(c.handle)} · heute ${c.done_today}/${c.daily_limit||"∞"}${c.note?" · "+esc(c.note):""}</div>
+    ${c.locked?`<span class="chip warn">🔒 ${esc(c.lock_reason)}${c.available_at?" · frei ab "+esc(c.available_at):""}</span>`
+              :'<span class="chip ok">● Bereit zum Posten</span>'}
+    ${c.last_done_at?`<div class="m">Zuletzt erledigt: ${esc(c.last_done_at)}</div>`:""}</div></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn out full" onclick="copyToday()">📋 Text kopieren</button>
+      <button class="btn full" ${c.locked||!p?"disabled":""} onclick="doneToday(${c.id})">✓ Fertig</button>
+    </div></div>`).join("")
+   ||'<div class="card"><div class="empty">Keine manuellen Kanäle. Trage Gruppen unter „Kanäle“ als Manuell ein oder importiere sie im Tester.</div></div>'}
+async function copyToday(){if(!TD||!TD.post)return toast("Kein Post");
+  try{await navigator.clipboard.writeText(TD.post.text);toast("Text kopiert")}
+  catch(e){const ta=document.createElement("textarea");ta.value=TD.post.text;document.body.appendChild(ta);
+    ta.select();document.execCommand("copy");ta.remove();toast("Text kopiert")}}
+async function doneToday(cid){try{await api("/api/today/done","POST",{channel_id:cid,post_id:TD.post?TD.post.id:null});
+  toast("Als erledigt markiert");loadToday()}catch(e){toast(e.message);loadToday()}}
+
+/* Einstellungen */
+let testedToken="";
+async function loadSet(){const s=await api("/api/settings");
+  $("s_auto").checked=s.auto_posting;$("s_rate").checked=s.rate_limit;$("s_err").checked=s.notify_errors;
+  $("s_chat").value=s.admin_chat_id||"";$("s_ver").textContent="PostBot v"+s.version;
+  $("s_msg").innerHTML=s.has_token?`<div class="ok-box">✓ Token gespeichert${s.bot_username?" — Verbunden als @"+esc(s.bot_username):""}</div>`:""}
+function eye(){const i=$("s_tok");i.type=i.type=="password"?"text":"password"}
+function tokChanged(){testedToken="";$("s_save_tok").disabled=true}
+async function testTok(){const t=$("s_tok").value.trim();
+  try{const r=await api("/api/settings/test","POST",t?{token:t}:{});
+    $("s_msg").innerHTML=`<div class="ok-box">✓ Verbindung erfolgreich — Verbunden als @${esc(r.username)}</div>`;
+    if(t){testedToken=t;$("s_save_tok").disabled=false}}
+  catch(e){testedToken="";$("s_save_tok").disabled=true;
+    $("s_msg").innerHTML=`<div class="er-box">${esc(e.message)}</div>`}}
+async function saveTok(){const t=$("s_tok").value.trim();
+  if(!t||t!==testedToken)return toast("Bitte zuerst Verbindung testen");
+  try{const r=await api("/api/settings/token","POST",{token:t});
+    $("s_tok").value="";testedToken="";$("s_save_tok").disabled=true;
+    toast("Token gespeichert: @"+r.username);loadSet()}
+  catch(e){$("s_msg").innerHTML=`<div class="er-box">${esc(e.message)}</div>`}}
+async function saveSet(){try{await api("/api/settings","PUT",{auto_posting:$("s_auto").checked,
+  rate_limit:$("s_rate").checked,notify_errors:$("s_err").checked,admin_chat_id:$("s_chat").value});
+  toast("Gespeichert")}catch(e){toast(e.message)}}
+
+go("dash");setInterval(()=>{if(cur=="dash")loadDash()},30000);
+</script>
+</body></html>
