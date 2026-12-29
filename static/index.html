@@ -249,7 +249,7 @@ async function loadDash(){
   const st=d.stats;let nxt="–";
   if(st.next_run){const df=Math.max(0,(new Date(st.next_run.replace(" ","T"))-new Date())/1000);
     nxt=String(Math.floor(df/60)).padStart(2,"0")+":"+String(Math.floor(df%60)).padStart(2,"0")}
-  $("stats").innerHTML=[["✈ Posts gesendet",st.sent_ok,st.sent_err+" Fehler"],["◔ Queue",st.queue,"Wiederholungen offen"],
+  $("stats").innerHTML=[["✈ Posts gesendet",st.sent_ok,st.sent_err+" Fehler"+(st.skipped?" · "+st.skipped+" übersprungen":"")],["◔ Queue",st.queue,"Wiederholungen offen"],
     ["⏱ Intervall",st.interval_min?st.interval_min+" min":"–",st.active_schedules+" aktive Pläne"],["⌛ Nächster Post",nxt,st.next_run||"kein Plan"]]
    .map(x=>`<div class="stat"><div class="k">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join("");
   drawDash();
@@ -270,7 +270,7 @@ function prev(){const t=$("n_text").value,m=$("n_media").value,b=$("n_bt").value
 async function uploadImg(inp){const f=inp.files[0];if(!f)return;const fd=new FormData();fd.append("file",f);
   try{const r=await fetch("/api/posts/upload",{method:"POST",body:fd});const j=await r.json();
     if(!r.ok)throw new Error(j.detail||"Upload fehlgeschlagen");
-    $("n_media").value=j.media_path;$("n_up").textContent="Bild hochgeladen ✓";prev()}catch(e){toast(e.message)}}
+    $("n_media").value=j.media_path;$("n_up").textContent="Bild hochgeladen ✓";prev()}catch(e){toast(e.message)}finally{inp.value=""}}
 async function savePost(){try{const bt=$("n_bt").value.trim(),bu=$("n_bu").value.trim();
   if((bt&&!bu)||(!bt&&bu))throw new Error("Button braucht Text UND URL");
   const body={title:$("n_title").value,text:$("n_text").value,media_path:$("n_media").value||null,buttons:bt?[{text:bt,url:bu}]:[]};
@@ -282,7 +282,8 @@ function resetPost(){editId=null;$("n_head").textContent="Neuer Post erstellen";
 function editPost(id){const p=PL.find(x=>x.id==id);if(!p)return;editId=id;
   $("n_head").textContent="Post bearbeiten";$("n_save").textContent="Änderungen speichern";$("n_cancel").style.display="block";
   $("n_title").value=p.title;$("n_text").value=p.text;$("n_media").value=p.media_path||"";
-  const b=JSON.parse(p.buttons_json||"[]")[0];$("n_bt").value=b?b.text:"";$("n_bu").value=b?b.url:"";prev();window.scrollTo(0,0)}
+  let b=null;try{b=(JSON.parse(p.buttons_json||"[]")||[])[0]}catch(e){}
+  $("n_bt").value=b?b.text:"";$("n_bu").value=b?b.url:"";prev();window.scrollTo(0,0)}
 function drawPosts(){$("plist").innerHTML=PL.map(p=>`<div class="item"><div class="thumb">${p.media_path?`<img src="${esc(mediaUrl(p.media_path))}">`:"📝"}</div>
   <div class="grow"><div class="t">${esc(p.title)}</div><div class="m">${esc(p.text.slice(0,70))}</div></div>
   <button class="btn out sm" onclick="editPost(${p.id})">Bearbeiten</button>
@@ -360,15 +361,17 @@ async function loadPlan(){const s=await api("/api/schedules");const act=s.filter
     h+=`<div class="day ${dayKey(d)==dayKey(selDay)?"on":""}" onclick="pickDay('${dayKey(d)}')">${names[i]}<b>${d.getDate()}</b></div>`}
   $("pl_days").innerHTML=h;
   $("pl_sub").textContent="Wochenansicht · "+selDay.toLocaleDateString("de-DE",{month:"long",year:"numeric"});
-  const today=dayKey(new Date()),tl=act.filter(x=>x.next_run&&x.next_run.slice(0,10)==dayKey(selDay));
-  const conflicts=act.filter(x=>x.next_run&&x.next_run<today).length;
+  const dn=new Date(),today=dayKey(dn);
+  const nowStr=today+" "+String(dn.getHours()).padStart(2,"0")+":"+String(dn.getMinutes()).padStart(2,"0")+":"+String(dn.getSeconds()).padStart(2,"0");
+  const tl=act.filter(x=>x.next_run&&x.next_run.slice(0,10)==dayKey(selDay));
+  const conflicts=act.filter(x=>x.next_run&&x.next_run<nowStr).length;
   $("pl_stats").innerHTML=[["Geplant",s.length],["Queue",act.reduce((a,x)=>a+Math.max(0,x.repeat_count-x.sent),0)],
     ["Heute",act.filter(x=>x.next_run&&x.next_run.slice(0,10)==today).length],["Konflikte",conflicts]]
    .map(x=>`<div class="stat" style="padding:10px"><div class="k" style="font-size:12px">${x[0]}</div><div class="v" style="font-size:22px">${x[1]}</div></div>`).join("");
   $("pl_dt").textContent=selDay.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"});
   $("pl_tl").innerHTML=tl.map(x=>`<div class="tl"><div class="tm">${fmtT(x.next_run)}</div><div class="grow"><div class="t">${esc(x.post_title)}</div><div class="m">${esc(x.channels||"")}</div></div><span class="chip bl">${x.sent}/${x.repeat_count}</span></div>`).join("")||'<div class="empty">Keine Sendungen an diesem Tag.</div>';
-  $("pl_all").innerHTML=s.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(x.post_title)} <span class="chip ${x.status=="aktiv"?"ok":x.status=="fertig"?"bl":"warn"}">${x.status}</span></div>
-   <div class="m">${esc(x.channels||"")} · ${x.sent}/${x.repeat_count} alle ${x.interval_min} min · nächster: ${x.next_run||"–"}</div></div>
+   $("pl_all").innerHTML=s.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(x.post_title)} <span class="chip ${x.status=="aktiv"?"ok":x.status=="fertig"?"bl":"warn"}">${x.status}</span></div>
+    <div class="m">${esc(x.channels||"")} · ${x.sent}/${x.repeat_count} alle ${x.interval_min} min · nächster: ${x.next_run||"–"}${x.last_error?" · "+esc(x.last_error):""}</div></div>
    ${x.status=="aktiv"?`<button class="btn out sm" onclick="act(${x.id},'pause')">Pause</button>`:x.status=="pausiert"?`<button class="btn out sm" onclick="act(${x.id},'resume')">Weiter</button>`:""}
    <button class="btn red sm" onclick="delS(${x.id})">✕</button></div>`).join("")||'<div class="empty">Noch keine Sendepläne.</div>'}
 function pickDay(k){selDay=new Date(k+"T12:00:00");loadPlan()}
@@ -381,15 +384,13 @@ let TR=[],tf="all";
 function readFile(i){const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{let t=r.result;
   try{const j=JSON.parse(t);const a=Array.isArray(j)?j:(j.channels||[]);
     t=a.map(x=>typeof x=="string"?x:(x.handle||x.username||x.id||"")).filter(Boolean).join("\n")}catch(e){}
-  $("t_list").value=t;toast(f.name+" geladen")};r.readAsText(f)}
-async function runTest(){const L=$("t_list").value.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean);
+  $("t_list").value=t;toast(f.name+" geladen");i.value=""};r.readAsText(f)}
+async function runTest(){const L=$("t_list").value.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean).slice(0,200);
   if(!L.length)return toast("Keine Kanäle");TR=[];
-  for(let i=0;i<L.length;i++){$("t_prog").textContent=`Fortschritt: ${Math.round(i/L.length*100)}% (${i} von ${L.length} Kanälen)`;
-    $("t_bar").style.width=(i/L.length*100)+"%";
-    try{const r=await api("/api/channels/import","POST",{handles:[L[i]]});TR.push(r.results[0])}
-    catch(e){TR.push({handle:L[i],ok:false,status:"fehler",error:e.message,reason:e.message})}
-    drawTest()}
-  $("t_prog").textContent=`Fortschritt: 100% (${L.length} von ${L.length} Kanälen)`;$("t_bar").style.width="100%"}
+  $("t_prog").textContent=`Fortschritt: 0% (0 von ${L.length} Kanälen)`;$("t_bar").style.width="0%";
+  try{const r=await api("/api/channels/import","POST",{handles:L});TR=r.results||[];
+    drawTest();$("t_prog").textContent=`Fortschritt: 100% (${TR.length} von ${L.length} Kanälen)`;$("t_bar").style.width="100%"}
+  catch(e){toast(e.message)}}
 function drawTest(){const L=TR.filter(x=>tf=="all"||x.status==tf);
   $("t_res").innerHTML=L.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(x.handle)}</div>
    <div class="m">${x.title?esc(x.title)+" · ":""}${x.subscribers!=null?Number(x.subscribers).toLocaleString("de-DE")+" Abos/Mitglieder":""}${x.reason?" · "+esc(x.reason):""}${x.error&&x.error!=x.reason?" · "+esc(x.error):""}</div></div>
@@ -451,6 +452,6 @@ async function saveSet(){try{await api("/api/settings","PUT",{auto_posting:$("s_
   rate_limit:$("s_rate").checked,notify_errors:$("s_err").checked,admin_chat_id:$("s_chat").value});
   toast("Gespeichert")}catch(e){toast(e.message)}}
 
-go("dash");setInterval(()=>{if(cur=="dash")loadDash()},30000);
+go("dash");setInterval(()=>{if(cur=="dash")loadDash().catch(()=>{})},30000);
 </script>
 </body></html>

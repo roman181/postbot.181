@@ -1,4 +1,4 @@
-#!/data/data/com.termux/files/usr/bin/bash
+#!/usr/bin/env bash
 # .env wird von postbot.py selbst sicher gelesen (kein Shell-source,
 # damit Sonderzeichen im Passwort nichts ausfuehren oder zerbrechen).
 cd "$(dirname "$0")"
@@ -8,7 +8,8 @@ if [ "$1" = "bg" ]; then
     exit 1
   fi
   tmux has-session -t postbot 2>/dev/null && { echo "PostBot laeuft bereits (tmux attach -t postbot)"; exit 0; }
-  tmux new-session -d -s postbot "bash $(pwd)/start.sh"
+  SAFE_ROOT="$(printf %q "$(pwd)")"
+  tmux new-session -d -s postbot "bash $SAFE_ROOT/start.sh"
   echo "PostBot laeuft im Hintergrund. Log ansehen: tmux attach -t postbot"
   exit 0
 fi

@@ -1,4 +1,4 @@
-#!/data/data/com.termux/files/usr/bin/bash
+#!/usr/bin/env bash
 # PostBot v2 - Installation fuer Termux (auch auf Linux lauffaehig, pkg-Schritte werden uebersprungen)
 set -e
 cd "$(dirname "$0")"
@@ -50,12 +50,13 @@ chmod +x start.sh stop.sh update.sh 2>/dev/null || true
 if command -v pkg >/dev/null 2>&1; then
   read -r -p "Autostart per Termux:Boot einrichten? [j/N] " A
   if [ "$A" = "j" ] || [ "$A" = "J" ] || [ "$A" = "y" ] || [ "$A" = "Y" ]; then
+    SAFE_ROOT="$(printf %q "$(pwd)")"
     mkdir -p ~/.termux/boot
     cat > ~/.termux/boot/postbot.sh <<EOF
-#!/data/data/com.termux/files/usr/bin/bash
+#!/usr/bin/env bash
 termux-wake-lock
-cd "$(pwd)"
-tmux new-session -d -s postbot "bash $(pwd)/start.sh"
+cd $SAFE_ROOT || exit 1
+tmux new-session -d -s postbot "bash $SAFE_ROOT/start.sh"
 EOF
     chmod +x ~/.termux/boot/postbot.sh
     echo "Installiere noch die App 'Termux:Boot' (F-Droid) und oeffne sie einmal."

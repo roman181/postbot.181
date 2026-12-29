@@ -15,12 +15,13 @@ import asyncio
 import html
 import hmac
 import json
+import math
 import os
 import re
 import sqlite3
 import time
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
@@ -123,12 +124,17 @@ _login_fails = {}  # ip -> (anzahl, gesperrt_bis_timestamp)
 def login_locked(ip: str) -> int:
     """Restliche Sperrsekunden, 0 = nicht gesperrt."""
     fails, until = _login_fails.get(ip, (0, 0))
+    if until and until <= time.time():
+        _login_fails.pop(ip, None)
+        return 0
     if until > time.time():
         return int(until - time.time()) + 1
     return 0
 
 
 def login_failed(ip: str):
+    if login_locked(ip):
+        return
     fails, _ = _login_fails.get(ip, (0, 0))
     fails += 1
     until = time.time() + LOGIN_LOCK_SECONDS if fails >= LOGIN_MAX_FAILS else 0
@@ -154,7 +160,7 @@ CREATE TABLE IF NOT EXISTS posts (
 CREATE TABLE IF NOT EXISTS schedules (
     id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER NOT NULL, repeat_count INTEGER,
     interval_min INTEGER, sent INTEGER DEFAULT 0, status TEXT DEFAULT 'aktiv',
-    next_run TEXT, created TEXT);
+    next_run TEXT, created TEXT, fails INTEGER DEFAULT 0, last_error TEXT);
 CREATE TABLE IF NOT EXISTS schedule_channels (
     schedule_id INTEGER, channel_id INTEGER, PRIMARY KEY (schedule_id, channel_id));
 CREATE TABLE IF NOT EXISTS logs (
@@ -171,22 +177,25 @@ _MIGRATIONS = {
                  "cooldown_hours": "REAL DEFAULT 0", "note": "TEXT DEFAULT ''",
                  "last_post_at": "TEXT"},
     "posts": {"updated": "TEXT"},
+    "schedules": {"fails": "INTEGER DEFAULT 0", "last_error": "TEXT"},
     "logs": {"channel_id": "INTEGER", "message_id": "INTEGER"},
 }
 
 
 def conn():
-    c = sqlite3.connect(DB_PATH)
+    c = sqlite3.connect(DB_PATH, timeout=30)
     c.row_factory = sqlite3.Row
+    c.execute("PRAGMA foreign_keys=ON")
     return c
 
 
 def q(sql, args=(), one=False, commit=False):
-    with conn() as c:
-        cur = c.execute(sql, args)
-        if commit:
-            return cur.lastrowid
-        rows = [dict(r) for r in cur.fetchall()]
+    with closing(conn()) as c:
+        with c:
+            cur = c.execute(sql, args)
+            if commit:
+                return cur.lastrowid
+            rows = [dict(r) for r in cur.fetchall()]
     return (rows[0] if rows else None) if one else rows
 
 
@@ -212,13 +221,15 @@ def parse_dt(s):
 
 
 def init_db():
-    with conn() as c:
-        c.executescript(SCHEMA)
-        for table, cols in _MIGRATIONS.items():
-            have = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
-            for name, decl in cols.items():
-                if name not in have:
-                    c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+    with closing(conn()) as c:
+        with c:
+            c.execute("PRAGMA journal_mode=WAL")
+            c.executescript(SCHEMA)
+            for table, cols in _MIGRATIONS.items():
+                have = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
+                for name, decl in cols.items():
+                    if name not in have:
+                        c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
     for k, v in {"auto_posting": "1", "rate_limit": "1", "notify_errors": "0"}.items():
         q("INSERT OR IGNORE INTO settings VALUES (?,?)", (k, v), commit=True)
 
@@ -292,20 +303,37 @@ class TelegramError(Exception):
         self.retry_after = retry_after
 
 
-async def tg(token, method, data=None, files=None):
+async def tg(token, method, data=None, files=None, retries=3):
     url = f"https://api.telegram.org/bot{token}/{method}"
-    try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            r = await client.post(url, data=data, files=files)
+    for attempt in range(max(1, retries)):
+        if files:
+            for f in files.values():
+                if hasattr(f, "seek"):
+                    f.seek(0)
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                r = await client.post(url, data=data, files=files)
             js = r.json()
-    except httpx.HTTPError as e:
-        raise TelegramError(f"Netzwerkfehler: {e}")
-    except ValueError:
-        raise TelegramError("Ungueltige Antwort von Telegram")
-    if not js.get("ok"):
+        except httpx.HTTPError as e:
+            err = TelegramError(f"Netzwerkfehler: {e}")
+            if attempt < retries - 1:
+                await asyncio.sleep(2 ** attempt)
+                continue
+            raise err from e
+        except ValueError:
+            err = TelegramError("Ungueltige Antwort von Telegram", 2 ** attempt)
+            if attempt < retries - 1:
+                await asyncio.sleep(min(60, err.retry_after))
+                continue
+            raise err
+        if js.get("ok"):
+            return js["result"]
         retry = (js.get("parameters") or {}).get("retry_after", 0)
-        raise TelegramError(js.get("description", "Unbekannter Fehler"), retry)
-    return js["result"]
+        err = TelegramError(js.get("description", "Unbekannter Fehler"), retry)
+        if attempt < retries - 1 and (retry or r.status_code >= 500):
+            await asyncio.sleep(min(60, max(1, retry) if retry else 2 ** attempt))
+            continue
+        raise err
 
 
 async def get_me(token):
@@ -315,16 +343,29 @@ async def get_me(token):
 def normalize_handle(raw: str) -> str:
     """@name, name, t.me/name oder numerische Chat-ID (-100...) zulassen."""
     h = (raw or "").strip()
-    h = re.sub(r"^https?://t\.me/", "", h)
-    h = h.split("/")[0].strip()
-    if re.fullmatch(r"-?\d+", h):
+    h = re.sub(r"^https?://(?:www\.)?(?:t\.me|telegram\.me)/", "", h)
+    h = re.sub(r"^(?:www\.)?(?:t\.me|telegram\.me)/", "", h)
+    h = h.split("/")[0].split("?")[0].strip()
+    if re.fullmatch(r"-?\d+|\+\w+", h):
         return h
     return h if h.startswith("@") else "@" + h
 
 
+_MEDIA_FLAGS = ("can_send_photos", "can_send_videos", "can_send_documents",
+                "can_send_audios", "can_send_video_notes", "can_send_voice_notes",
+                "can_send_other_messages", "can_send_polls")
+
+
+def _media_blocked(perms):
+    if perms.get("can_send_media_messages") is False:
+        return True
+    granular = [k for k in _MEDIA_FLAGS if k in perms]
+    return bool(granular) and not any(perms.get(k) for k in granular)
+
+
 def evaluate_rights(chat, member):
     """Echte Rechtepruefung. Rueckgabe: (can_post, status, grund).
-    status: 'bereit' | 'manuell' | 'fehler'"""
+    status: 'bereit' | 'manuell'"""
     status = member.get("status")
     ctype = chat.get("type")
     if status in ("left", "kicked", None):
@@ -334,9 +375,9 @@ def evaluate_rights(chat, member):
     if slow:
         notes.append(f"Slow-Mode {slow} Sek.")
     perms = chat.get("permissions") or {}
-    if perms.get("can_add_web_page_previews") is False:
+    if ctype == "supergroup" and perms.get("can_add_web_page_previews") is False:
         notes.append("Links/Vorschauen gesperrt")
-    note = ("; ".join(notes)) if notes else ""
+    note = "; ".join(notes)
     if ctype == "channel":
         if status == "creator" or (status == "administrator" and member.get("can_post_messages")):
             return True, "bereit", note
@@ -347,13 +388,13 @@ def evaluate_rights(chat, member):
     if status == "restricted":
         if member.get("can_send_messages") is False:
             return False, "manuell", "Bot ist eingeschraenkt: darf keine Nachrichten senden"
-        if member.get("can_send_media_messages") is False and member.get("can_send_photos") is False:
+        if _media_blocked(member):
             notes.append("Medien gesperrt, nur Text")
         return True, "bereit", "; ".join(notes)
     # normales Mitglied: Gruppen-Standardrechte gelten
     if perms.get("can_send_messages") is False:
         return False, "manuell", "Mitglieder duerfen in dieser Gruppe nicht schreiben"
-    if perms.get("can_send_media_messages") is False and perms.get("can_send_photos") is False:
+    if _media_blocked(perms):
         notes.append("Medien gesperrt, nur Text")
     return True, "bereit", "; ".join(notes)
 
@@ -373,16 +414,24 @@ async def check_channel(token, handle):
             "member_status": member.get("status")}
 
 
+_UPLOAD_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|jpeg|png|webp|gif)$")
+
+
 def resolve_media(media):
-    """URL bleibt URL, uploads/... wird lokale Datei unter DATA."""
+    """Nur http(s)-URLs oder Uploads direkt unter DATA/uploads zulassen."""
     if not media:
         return None
     if media.startswith(("http://", "https://")):
-        return media
-    p = (DATA / media).resolve()
-    if DATA.resolve() in p.parents and p.is_file():
-        return str(p)
-    return media if Path(media).is_file() else None
+        return media if urlparse(media).netloc else None
+    if not media.startswith("uploads/"):
+        return None
+    name = media[len("uploads/"):]
+    if "/" in name or "\\" in name or not _UPLOAD_NAME.fullmatch(name):
+        return None
+    p = (UPLOADS / name).resolve()
+    if UPLOADS.resolve() not in p.parents or not p.is_file():
+        return None
+    return str(p)
 
 
 async def send_post(token, chat_id, post, retries=3):
@@ -390,27 +439,20 @@ async def send_post(token, chat_id, post, retries=3):
     markup = ""
     if buttons:
         markup = json.dumps({"inline_keyboard": [[{"text": b["text"], "url": b["url"]}]
-                                                  for b in buttons]})
+                                                   for b in buttons]})
     media = resolve_media(post.get("media_path"))
-    for attempt in range(retries):
-        try:
-            data = {"chat_id": chat_id}
-            if markup:
-                data["reply_markup"] = markup
-            if media:
-                data["caption"] = post["text"][:1024]
-                if str(media).startswith(("http://", "https://")):
-                    data["photo"] = media
-                    return await tg(token, "sendPhoto", data)
-                with open(media, "rb") as f:
-                    return await tg(token, "sendPhoto", data, files={"photo": f})
-            data["text"] = post["text"]
-            return await tg(token, "sendMessage", data)
-        except TelegramError as e:
-            if e.retry_after and attempt < retries - 1:
-                await asyncio.sleep(e.retry_after + 1)
-                continue
-            raise
+    data = {"chat_id": chat_id}
+    if markup:
+        data["reply_markup"] = markup
+    if media:
+        data["caption"] = (post.get("text") or "")[:1024]
+        if str(media).startswith(("http://", "https://")):
+            data["photo"] = media
+            return await tg(token, "sendPhoto", data, retries=retries)
+        with open(media, "rb") as f:
+            return await tg(token, "sendPhoto", data, files={"photo": f}, retries=retries)
+    data["text"] = post["text"]
+    return await tg(token, "sendMessage", data, retries=retries)
 
 
 async def notify_admin(text):
@@ -425,6 +467,8 @@ async def notify_admin(text):
 
 # ============================================================ Scheduler
 sched = AsyncIOScheduler()
+schedule_lock = asyncio.Lock()
+FAIL_LIMIT = 3
 
 
 def job_id(sid):
@@ -448,16 +492,29 @@ def skip_missed(next_run: datetime, interval_min: int, at=None) -> datetime:
     """Verpasste Termine ueberspringen statt nachholen: naechster Termin in Zukunft."""
     at = at or now_dt()
     step = timedelta(minutes=max(1, int(interval_min)))
-    nxt = next_run
-    while nxt <= at:
-        nxt += step
-    return nxt
+    if next_run > at:
+        return next_run
+    return next_run + step * (math.floor((at - next_run) / step) + 1)
 
 
 async def run_schedule(sid):
+    async with schedule_lock:
+        try:
+            return await _run_schedule(sid)
+        except Exception as e:
+            q("UPDATE schedules SET status='pausiert', next_run=NULL, last_error=? WHERE id=?",
+              (f"Interner Fehler: {e}", sid), commit=True)
+            remove_job(sid)
+            log("-", f"Schedule {sid}", False, f"Interner Fehler: {e}")
+            return 0
+
+
+async def _run_schedule(sid):
     s = q("SELECT * FROM schedules WHERE id=?", (sid,), one=True)
     if not s or s["status"] != "aktiv":
-        return
+        return 0
+    if get_setting("auto_posting") != "1":
+        return 0
     interval = max(1, int(s["interval_min"] or 20))
     post = q("SELECT * FROM posts WHERE id=?", (s["post_id"],), one=True)
     token = decrypt(get_setting("bot_token") or "")
@@ -465,11 +522,16 @@ async def run_schedule(sid):
                  WHERE sc.schedule_id=? AND c.active=1 AND c.mode='auto' AND c.can_post=1""",
               (sid,))
     successes = 0
-    if get_setting("auto_posting") != "1":
-        log("-", post["title"] if post else f"Schedule {sid}", False,
-            "Uebersprungen: Auto-Posting ist aus")
-    elif not post or not token:
-        log("-", f"Schedule {sid}", False, "Post oder Token fehlt")
+    fatal = ""
+    if not post:
+        fatal = "Post fehlt"
+        log("-", f"Schedule {sid}", False, fatal)
+    elif not token:
+        fatal = "Bot-Token fehlt oder ist unlesbar"
+        log("-", post["title"], False, fatal)
+    elif not chans:
+        fatal = "Keine aktiven Auto-Kanaele im Plan"
+        log("-", post["title"], False, fatal)
     else:
         delay = 3.0 if get_setting("rate_limit") == "1" else 1.0
         for ch in chans:
@@ -490,19 +552,28 @@ async def run_schedule(sid):
             await asyncio.sleep(delay)
     # Gesendet zaehlt nur bei Erfolg: Fehlrunde erhoeht den Zaehler nicht.
     sent = int(s["sent"] or 0) + (1 if successes > 0 else 0)
-    if successes > 0 and sent >= int(s["repeat_count"] or 1):
-        q("UPDATE schedules SET sent=?, status='fertig', next_run=NULL WHERE id=?",
+    fails = 0 if successes > 0 else int(s["fails"] or 0) + 1
+    reason = fatal or (f"{fails} Runde" + ("" if fails == 1 else "n") +
+                       " ohne Erfolg (Limit/Cooldown oder Telegram-Fehler)" if fails else None)
+    if fatal or fails >= FAIL_LIMIT:
+        q("UPDATE schedules SET sent=?, fails=?, status='pausiert', next_run=NULL, last_error=? WHERE id=?",
+          (sent, fails, reason, sid), commit=True)
+        remove_job(sid)
+    elif successes > 0 and sent >= int(s["repeat_count"] or 1):
+        q("UPDATE schedules SET sent=?, fails=0, last_error=NULL, status='fertig', next_run=NULL WHERE id=?",
           (sent, sid), commit=True)
         remove_job(sid)
     else:
         nxt = now_dt() + timedelta(minutes=interval)
-        q("UPDATE schedules SET sent=?, next_run=? WHERE id=?", (sent, fmt(nxt), sid), commit=True)
+        q("UPDATE schedules SET sent=?, fails=?, last_error=?, next_run=? WHERE id=?",
+          (sent, fails, reason, fmt(nxt), sid), commit=True)
         schedule_job(sid, nxt)
     return successes
 
 
 def restore_jobs():
     """Neustart sendet NICHT sofort: next_run aus DB, Verpasstes ueberspringen."""
+    auto = get_setting("auto_posting") == "1"
     for s in q("SELECT * FROM schedules WHERE status='aktiv'"):
         interval = max(1, int(s["interval_min"] or 20))
         nxt = parse_dt(s["next_run"])
@@ -511,7 +582,10 @@ def restore_jobs():
         elif nxt <= now_dt():
             nxt = skip_missed(nxt, interval)
         q("UPDATE schedules SET next_run=? WHERE id=?", (fmt(nxt), s["id"]), commit=True)
-        schedule_job(s["id"], nxt)
+        if auto:
+            schedule_job(s["id"], nxt)
+        else:
+            remove_job(s["id"])
 
 
 # ============================================================ App
@@ -575,7 +649,13 @@ class PostIn(BaseModel):
     @field_validator("media_path")
     @classmethod
     def media_ok(cls, v):
-        if v and not (v.startswith(("http://", "https://", "uploads/"))):
+        if not v:
+            return v
+        if v.startswith(("http://", "https://")):
+            if not urlparse(v).netloc:
+                raise ValueError("Bild-URL ungueltig")
+            return v
+        if not v.startswith("uploads/") or not _UPLOAD_NAME.fullmatch(v[len("uploads/"):]):
             raise ValueError("Bild muss eine http(s)-URL oder ein Upload sein")
         return v
 
@@ -702,14 +782,19 @@ async def save_token(data: TokenIn, _=Depends(require_login)):
     except TelegramError as e:
         return JSONResponse({"ok": False, "error": f"Token nicht gespeichert: {e}"},
                             status_code=502)
+    old = decrypt(get_setting("bot_token") or "")
+    changed = token != old
     set_setting("bot_token", encrypt(token))
     set_setting("bot_username", me.get("username") or "")
-    return {"ok": True, "username": me.get("username")}
+    if changed:
+        q("UPDATE channels SET can_post=0, mode='manuell', last_error=NULL "
+          "WHERE can_post!=0 OR mode!='manuell'", commit=True)
+    return {"ok": True, "username": me.get("username"), "channels_reset": changed}
 
 
 @app.get("/api/settings")
 async def get_settings(_=Depends(require_login)):
-    return {"has_token": bool(get_setting("bot_token")),
+    return {"has_token": bool(decrypt(get_setting("bot_token") or "")),
             "bot_username": get_setting("bot_username") or "",
             "auto_posting": get_setting("auto_posting") == "1",
             "rate_limit": get_setting("rate_limit") == "1",
@@ -720,10 +805,18 @@ async def get_settings(_=Depends(require_login)):
 
 @app.put("/api/settings")
 async def save_settings(data: SettingsIn, _=Depends(require_login)):
-    set_setting("auto_posting", "1" if data.auto_posting else "0")
+    old = get_setting("auto_posting")
+    new = "1" if data.auto_posting else "0"
+    set_setting("auto_posting", new)
     set_setting("rate_limit", "1" if data.rate_limit else "0")
     set_setting("notify_errors", "1" if data.notify_errors else "0")
     set_setting("admin_chat_id", data.admin_chat_id or "")
+    if old != new:
+        if new == "1":
+            restore_jobs()
+        else:
+            for s in q("SELECT id FROM schedules WHERE status='aktiv'"):
+                remove_job(s["id"])
     return {"ok": True}
 
 
@@ -757,6 +850,11 @@ async def update_post(pid: int, data: PostIn, _=Depends(require_login)):
 
 @app.delete("/api/posts/{pid}")
 async def delete_post(pid: int, _=Depends(require_login)):
+    for s in q("SELECT id FROM schedules WHERE post_id=?", (pid,)):
+        remove_job(s["id"])
+        q("DELETE FROM schedule_channels WHERE schedule_id=?", (s["id"],), commit=True)
+    q("DELETE FROM schedules WHERE post_id=?", (pid,), commit=True)
+    q("DELETE FROM manual_done WHERE post_id=?", (pid,), commit=True)
     q("DELETE FROM posts WHERE id=?", (pid,), commit=True)
     return {"ok": True}
 
@@ -800,12 +898,12 @@ async def test_one(ch):
     if not token:
         q("UPDATE channels SET can_post=0,mode='manuell',last_error=?,last_test=? WHERE id=?",
           ("Kein Bot-Token gespeichert", now(), ch["id"]), commit=True)
-        return {"id": ch["id"], "handle": ch["handle"], "ok": False, "status": "manuell",
+        return {"id": ch["id"], "handle": ch["handle"], "ok": False, "status": "fehler",
                 "error": "Kein Bot-Token gespeichert", "reason": "Kein Bot-Token gespeichert"}
     try:
         info = await check_channel(token, ch["handle"])
     except TelegramError as e:
-        q("UPDATE channels SET can_post=0,mode='manuell',last_error=?,last_test=? WHERE id=?",
+        q("UPDATE channels SET last_error=?,last_test=? WHERE id=?",
           (str(e), now(), ch["id"]), commit=True)
         return {"id": ch["id"], "handle": ch["handle"], "ok": False, "status": "fehler",
                 "error": str(e), "reason": str(e)}
@@ -819,9 +917,7 @@ async def test_one(ch):
 
 async def add_and_test(raw, mode="auto", daily_limit=1, cooldown_hours=0, note=""):
     handle = normalize_handle(raw)
-    q("""INSERT INTO channels (handle,mode,daily_limit,cooldown_hours,note) VALUES (?,?,?,?,?)
-         ON CONFLICT(handle) DO UPDATE SET daily_limit=excluded.daily_limit,
-         cooldown_hours=excluded.cooldown_hours, note=excluded.note""",
+    q("INSERT OR IGNORE INTO channels (handle,mode,daily_limit,cooldown_hours,note) VALUES (?,?,?,?,?)",
       (handle, "manuell" if mode == "manuell" else "auto", daily_limit, cooldown_hours, note),
       commit=True)
     ch = q("SELECT * FROM channels WHERE handle=?", (handle,), one=True)
@@ -844,10 +940,10 @@ async def create_channel(data: ChannelIn, _=Depends(require_login)):
 @app.post("/api/channels/import")
 async def import_channels(data: ImportIn, _=Depends(require_login)):
     results = []
-    for h in data.handles:
+    for h in data.handles[:200]:
         if h and h.strip():
             results.append(await add_and_test(h))
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(0.4)
     return {"results": results}
 
 
@@ -883,9 +979,18 @@ async def patch_channel(cid: int, data: ChannelPatch, _=Depends(require_login)):
 
 @app.delete("/api/channels/{cid}")
 async def delete_channel(cid: int, _=Depends(require_login)):
+    affected = [r["schedule_id"] for r in q(
+        "SELECT DISTINCT schedule_id FROM schedule_channels WHERE channel_id=?", (cid,))]
     q("DELETE FROM schedule_channels WHERE channel_id=?", (cid,), commit=True)
     q("DELETE FROM manual_done WHERE channel_id=?", (cid,), commit=True)
     q("DELETE FROM channels WHERE id=?", (cid,), commit=True)
+    for sid in affected:
+        left = q("SELECT COUNT(*) n FROM schedule_channels WHERE schedule_id=?",
+                 (sid,), one=True)["n"]
+        if not left:
+            remove_job(sid)
+            q("UPDATE schedules SET status='fertig', next_run=NULL, last_error='Keine Kanaele mehr' "
+              "WHERE id=? AND status='aktiv'", (sid,), commit=True)
     return {"ok": True}
 
 
@@ -915,8 +1020,8 @@ async def today_done(data: ManualDoneIn, _=Depends(require_login)):
     ch = q("SELECT * FROM channels WHERE id=?", (data.channel_id,), one=True)
     if not ch:
         raise HTTPException(404, "Kanal nicht gefunden")
-    if ch["mode"] != "manuell":
-        raise HTTPException(400, "Kanal ist nicht im manuellen Modus")
+    if ch["mode"] != "manuell" or not ch["active"]:
+        raise HTTPException(400, "Kanal ist nicht aktiv/manuell")
     block = limit_block(ch, manual=True)
     if block:
         raise HTTPException(409, block[0])
@@ -944,8 +1049,10 @@ async def list_schedules(status: str | None = None, limit: int = 100, _=Depends(
 async def start_schedule(data: ScheduleIn, _=Depends(require_login)):
     if not q("SELECT 1 FROM posts WHERE id=?", (data.post_id,), one=True):
         raise HTTPException(404, "Post nicht gefunden")
-    if not get_setting("bot_token"):
-        raise HTTPException(400, "Kein Bot-Token gespeichert")
+    if not decrypt(get_setting("bot_token") or ""):
+        raise HTTPException(400, "Kein gueltiges Bot-Token gespeichert")
+    if get_setting("auto_posting") != "1":
+        raise HTTPException(400, "Auto-Posting ist aus – zuerst im Dashboard starten")
     for cid in data.channel_ids:
         ch = q("SELECT * FROM channels WHERE id=?", (cid,), one=True)
         if not ch:
@@ -970,12 +1077,16 @@ async def toggle_schedule(sid: int, action: str, _=Depends(require_login)):
         raise HTTPException(404, "Nicht gefunden")
     if action == "pause":
         remove_job(sid)
-        q("UPDATE schedules SET status='pausiert', next_run=NULL WHERE id=?", (sid,), commit=True)
+        q("UPDATE schedules SET status='pausiert', next_run=NULL, last_error=NULL WHERE id=?",
+          (sid,), commit=True)
         return {"ok": True, "status": "pausiert"}
     if action == "resume":
+        if s["status"] != "pausiert":
+            raise HTTPException(400, "Nur pausierte Plaene koennen fortgesetzt werden")
         # Weiter sendet NICHT sofort: naechster Termin nach einem Intervall.
         nxt = now_dt() + timedelta(minutes=max(1, int(s["interval_min"] or 20)))
-        q("UPDATE schedules SET status='aktiv', next_run=? WHERE id=?", (fmt(nxt), sid), commit=True)
+        q("UPDATE schedules SET status='aktiv', fails=0, last_error=NULL, next_run=? WHERE id=?",
+          (fmt(nxt), sid), commit=True)
         schedule_job(sid, nxt)
         return {"ok": True, "status": "aktiv", "next_run": fmt(nxt)}
     raise HTTPException(400, "action: pause oder resume")
@@ -1002,7 +1113,8 @@ async def dashboard(_=Depends(require_login)):
             "channels": one("SELECT COUNT(*) n FROM channels"),
             "subscribers": one("SELECT COALESCE(SUM(subscribers),0) n FROM channels"),
             "sent_ok": one("SELECT COUNT(*) n FROM logs WHERE ok=1"),
-            "sent_err": one("SELECT COUNT(*) n FROM logs WHERE ok=0"),
+            "sent_err": one("SELECT COUNT(*) n FROM logs WHERE ok=0 AND message NOT LIKE 'Uebersprungen%'"),
+            "skipped": one("SELECT COUNT(*) n FROM logs WHERE ok=0 AND message LIKE 'Uebersprungen%'"),
             "active_schedules": len(act),
             "queue": queue,
             "next_run": nxt,

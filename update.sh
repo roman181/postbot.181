@@ -1,4 +1,4 @@
-#!/data/data/com.termux/files/usr/bin/bash
+#!/usr/bin/env bash
 # Funktioniert mit Git- UND mit ZIP-Installation (ohne Git wird nichts hart abgebrochen).
 cd "$(dirname "$0")"
 mkdir -p data

@@ -1,4 +1,4 @@
-#!/data/data/com.termux/files/usr/bin/bash
+#!/usr/bin/env bash
 if command -v tmux >/dev/null 2>&1 && tmux kill-session -t postbot 2>/dev/null; then
   echo "PostBot gestoppt"
 else

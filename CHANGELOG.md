@@ -13,7 +13,7 @@ Komplett korrigierte Version nach Plan mit UI-Bildern. Die App ist ein eigenstä
 
 ### Behoben
 - Neustart und „Weiter“ senden nicht mehr sofort; `next_run` kommt aus der Datenbank, verpasste Termine werden übersprungen
-- „Gesendet“ zählt nur bei Erfolg pro Kanal, Fehlrunden zählen nicht; Telegram-`message_id` wird gespeichert
+- „Gesendet“ zählt nur erfolgreiche Runden, Fehlrunden zählen nicht; Telegram-`message_id` wird gespeichert
 - Tageslimit und Cooldown werden vor jedem Senden geprüft, Übersprungenes wird im Log begründet
 - Token wird vor dem Speichern mit dem eingetippten Wert getestet; gespeichert wird nur nach erfolgreichem `getMe`
 - Echte Rechteprüfung im Tester (`can_post_messages`, `can_send_messages`/`can_send_media`, Gruppen-Standardrechte, Slow-Mode, Link-Sperre); ohne Bot-Mitgliedschaft Ergebnis „Manuell“ statt „Bereit“
