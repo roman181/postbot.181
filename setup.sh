@@ -48,7 +48,8 @@ PY
 else
   echo ".env existiert bereits, bleibt unveraendert."
 fi
-mkdir -p data/uploads static
+mkdir -p data/uploads
+[ -f static/index.html ] || { echo "FEHLER: static/index.html fehlt - git pull ausfuehren"; exit 1; }
 chmod +x start.sh stop.sh update.sh 2>/dev/null || true
 if command -v pkg >/dev/null 2>&1; then
   read -r -p "Autostart per Termux:Boot einrichten? [j/N] " A

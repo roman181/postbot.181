@@ -10,7 +10,13 @@ if [ "$1" = "bg" ]; then
   tmux has-session -t postbot 2>/dev/null && { echo "PostBot laeuft bereits (tmux attach -t postbot)"; exit 0; }
   SAFE_ROOT="$(printf %q "$(pwd)")"
   tmux new-session -d -s postbot "bash $SAFE_ROOT/start.sh"
-  echo "PostBot laeuft im Hintergrund. Log ansehen: tmux attach -t postbot"
+  sleep 3
+  if tmux has-session -t postbot 2>/dev/null; then
+    echo "PostBot laeuft im Hintergrund. Log ansehen: tmux attach -t postbot"
+  else
+    echo "FEHLER: PostBot ist sofort abgestuerzt. Vordergrund-Start zeigt den Fehler: bash start.sh"
+    exit 1
+  fi
   exit 0
 fi
 termux-wake-lock 2>/dev/null || true

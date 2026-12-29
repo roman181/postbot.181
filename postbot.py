@@ -282,7 +282,7 @@ def limit_block(channel, at=None, manual=False):
     limit = channel.get("daily_limit")
     limit = 1 if limit is None else int(limit)
     if limit > 0:
-        count = manual_done_today(channel["id"], at) if manual else sent_today(channel["id"], at)
+        count = manual_done_today(channel["id"], at) + sent_today(channel["id"], at)
         if count >= limit:
             frei = datetime(at.year, at.month, at.day) + timedelta(days=1)
             return (f"Tageslimit erreicht ({count}/{limit})", frei)
@@ -348,6 +348,7 @@ def normalize_handle(raw: str) -> str:
     h = h.split("/")[0].split("?")[0].strip()
     if re.fullmatch(r"-?\d+|\+\w+", h):
         return h
+    h = h.lower()
     return h if h.startswith("@") else "@" + h
 
 
@@ -480,7 +481,8 @@ def schedule_job(sid, when: datetime):
     if not sched.running:
         return
     sched.add_job(run_schedule, DateTrigger(run_date=when), args=[sid],
-                  id=job_id(sid), replace_existing=True, max_instances=1, coalesce=True)
+                  id=job_id(sid), replace_existing=True, max_instances=1, coalesce=True,
+                  misfire_grace_time=None)
 
 
 def remove_job(sid):
@@ -522,6 +524,8 @@ async def _run_schedule(sid):
                  WHERE sc.schedule_id=? AND c.active=1 AND c.mode='auto' AND c.can_post=1""",
               (sid,))
     successes = 0
+    blocked_until = None
+    telegram_fails = 0
     fatal = ""
     if not post:
         fatal = "Post fehlt"
@@ -539,6 +543,8 @@ async def _run_schedule(sid):
             if block:
                 log(ch["handle"], post["title"], False, f"Uebersprungen: {block[0]}",
                     channel_id=ch["id"])
+                if block[1] and (blocked_until is None or block[1] < blocked_until):
+                    blocked_until = block[1]
                 continue
             try:
                 result = await send_post(token, ch["chat_id"] or ch["handle"], post)
@@ -547,12 +553,19 @@ async def _run_schedule(sid):
                 q("UPDATE channels SET last_post_at=? WHERE id=?", (now(), ch["id"]), commit=True)
                 successes += 1
             except TelegramError as e:
+                telegram_fails += 1
                 log(ch["handle"], post["title"], False, str(e), channel_id=ch["id"])
                 await notify_admin(f"Fehler bei {ch['handle']}: {e}")
             await asyncio.sleep(delay)
     # Gesendet zaehlt nur bei Erfolg: Fehlrunde erhoeht den Zaehler nicht.
     sent = int(s["sent"] or 0) + (1 if successes > 0 else 0)
-    fails = 0 if successes > 0 else int(s["fails"] or 0) + 1
+    # Limit/Cooldown-Skips sind keine Fehlrunden: Plan wartet bis frei_ab.
+    if successes > 0:
+        fails = 0
+    elif telegram_fails or fatal:
+        fails = int(s["fails"] or 0) + 1
+    else:
+        fails = int(s["fails"] or 0)
     reason = fatal or (f"{fails} Runde" + ("" if fails == 1 else "n") +
                        " ohne Erfolg (Limit/Cooldown oder Telegram-Fehler)" if fails else None)
     if fatal or fails >= FAIL_LIMIT:
@@ -565,6 +578,8 @@ async def _run_schedule(sid):
         remove_job(sid)
     else:
         nxt = now_dt() + timedelta(minutes=interval)
+        if blocked_until and successes == 0 and blocked_until > nxt:
+            nxt = blocked_until + timedelta(seconds=5)
         q("UPDATE schedules SET sent=?, fails=?, last_error=?, next_run=? WHERE id=?",
           (sent, fails, reason, fmt(nxt), sid), commit=True)
         schedule_job(sid, nxt)
@@ -903,11 +918,12 @@ async def test_one(ch):
     try:
         info = await check_channel(token, ch["handle"])
     except TelegramError as e:
-        q("UPDATE channels SET last_error=?,last_test=? WHERE id=?",
+        q("UPDATE channels SET can_post=0,mode='manuell',last_error=?,last_test=? WHERE id=?",
           (str(e), now(), ch["id"]), commit=True)
         return {"id": ch["id"], "handle": ch["handle"], "ok": False, "status": "fehler",
                 "error": str(e), "reason": str(e)}
-    mode = "auto" if info["can_post"] else "manuell"
+    # Manuell gewaehlte Kanaele bleiben manuell; Auto nur bei Recht.
+    mode = ch["mode"] if ch.get("mode") == "manuell" else ("auto" if info["can_post"] else "manuell")
     q("""UPDATE channels SET chat_id=?,title=?,type=?,subscribers=?,can_post=?,mode=?,
          last_error=?,last_test=? WHERE id=?""",
       (info["chat_id"], info["title"], info["type"], info["subscribers"],
@@ -1057,7 +1073,7 @@ async def start_schedule(data: ScheduleIn, _=Depends(require_login)):
         ch = q("SELECT * FROM channels WHERE id=?", (cid,), one=True)
         if not ch:
             raise HTTPException(404, f"Kanal {cid} nicht gefunden")
-        if ch["mode"] != "auto" or not ch["can_post"]:
+        if not ch["active"] or ch["mode"] != "auto" or not ch["can_post"]:
             raise HTTPException(400, f"{ch['handle']} hat kein geprueftes Auto-Post-Recht "
                                      "(manueller Modus = Heute-Liste)")
     first = now_dt() + timedelta(minutes=data.start_in_min, seconds=5 if data.start_in_min == 0 else 0)
