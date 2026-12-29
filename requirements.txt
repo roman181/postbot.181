@@ -2,7 +2,8 @@ fastapi==0.115.6
 uvicorn==0.34.0
 httpx==0.28.1
 apscheduler==3.11.0
-cryptography==44.0.0
 itsdangerous==2.2.0
 python-multipart==0.0.20
-pydantic==2.14.4
+# cryptography und pydantic kommen in Termux als Systempakete
+# (python-cryptography / python-pydantic) - pip-Builds scheitern dort
+# an fehlenden Wheels fuer pydantic-core/cryptography.

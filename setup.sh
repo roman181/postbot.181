@@ -17,14 +17,17 @@ echo "==> [3/5] Virtuelle Umgebung"
 . venv/bin/activate
 pip install --upgrade pip wheel
 echo "==> [4/5] Python-Abhaengigkeiten"
-if ! pip install -r requirements.txt; then
+pip install -r requirements.txt
+# cryptography/pydantic: in Termux Systempakete nutzen, sonst per pip
+if ! python3 -c "import cryptography, pydantic" 2>/dev/null; then
   if command -v pkg >/dev/null 2>&1; then
-    echo "Build-Tools fuer Rust-Pakete werden nachinstalliert ..."
-    pkg install -y rust binutils clang make
-    export ANDROID_API_LEVEL="$(getprop ro.build.version.sdk 2>/dev/null || echo 24)"
+    pkg install -y python-cryptography python-pydantic || true
   fi
-  pip install -r requirements.txt
 fi
+if ! python3 -c "import cryptography, pydantic" 2>/dev/null; then
+  pip install cryptography pydantic
+fi
+python3 -c "import cryptography, pydantic, fastapi, uvicorn; print('Abhaengigkeiten OK')"
 echo "==> [5/5] Konfiguration (.env)"
 if [ ! -f .env ]; then
   python3 - <<'PY'
